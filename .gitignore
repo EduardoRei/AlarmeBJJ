@@ -1,0 +1,32 @@
+# Compilacao e caches
+build/
+.gradle/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE e sistema
+.idea/
+*.iml
+.DS_Store
+
+# Configuracao da maquina
+local.properties
+
+# Chaves, certificados e segredos
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+signing.properties
+google-services.json
+.env
+.env.*
+
+# Binarios (o APK e publicado em Releases)
+*.apk
+*.aab
