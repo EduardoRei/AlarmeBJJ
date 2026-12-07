@@ -23,14 +23,19 @@ import java.util.Locale
 fun TimerScreen(
     state: TimerState,
     totalRounds: Int,
-    warning: Boolean,
+    warningSeconds: Int,
     onTogglePause: () -> Unit,
     onRestart: () -> Unit,
+    onSkip: () -> Unit,
     onEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmEnd by rememberSaveable { mutableStateOf(false) }
     val finished = state.phase == Phase.FINISHED
+    // A confirmacao vale so para o periodo em que foi pedida: se ele acabar, o dialogo some.
+    val period = "${state.phase}-${state.round}"
+    var confirmRestart by rememberSaveable { mutableStateOf("") }
+    var confirmSkip by rememberSaveable { mutableStateOf("") }
 
     // Mantem a tela ligada enquanto o timer estiver aberto.
     val view = LocalView.current
@@ -44,7 +49,7 @@ fun TimerScreen(
         finished -> Color(0xFF14375E)
         !state.running -> Color(0xFF333333)
         state.phase == Phase.REST -> Color(0xFF1B6E3A)
-        warning && state.phase == Phase.FIGHT && state.remainingSeconds <= 10 -> Color(0xFFA32020)
+        state.phase == Phase.FIGHT && state.remainingSeconds <= warningSeconds -> Color(0xFFA32020)
         else -> Color(0xFF14375E)
     }
     val title = when {
@@ -87,14 +92,45 @@ fun TimerScreen(
                 )
                 Text("Round ${state.round} de $totalRounds", fontSize = 28.sp, color = Color.White)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!finished) {
-                    ControlButton(if (state.running) "PARAR" else "CONTINUAR", onTogglePause)
-                    ControlButton("REINICIAR", onRestart)
+            val pause: @Composable RowScope.() -> Unit = {
+                ControlButton(if (state.running) "PARAR" else "CONTINUAR", onTogglePause)
+                ControlButton("REINICIAR") { confirmRestart = period }
+            }
+            val others: @Composable RowScope.() -> Unit = {
+                // So pede confirmacao para pular um round; descanso e contagem pulam direto.
+                ControlButton("PULAR") { if (state.phase == Phase.FIGHT) confirmSkip = period else onSkip() }
+                ControlButton("ENCERRAR") { confirmEnd = true }
+            }
+            when {
+                finished -> ButtonRow { ControlButton("ENCERRAR", onEnd) }
+                landscape -> ButtonRow { pause(); others() }
+                // Em retrato os quatro botoes nao cabem lado a lado.
+                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ButtonRow(pause)
+                    ButtonRow(others)
                 }
-                ControlButton("ENCERRAR") { if (finished) onEnd() else confirmEnd = true }
             }
         }
+    }
+
+    if (confirmRestart == period) {
+        ConfirmDialog(
+            title = "Reiniciar o tempo?",
+            text = "O tempo volta ao início. O round ${state.round} é mantido.",
+            action = "Reiniciar",
+            onConfirm = onRestart,
+            onDismiss = { confirmRestart = "" },
+        )
+    }
+
+    if (confirmSkip == period) {
+        ConfirmDialog(
+            title = "Pular o round ${state.round}?",
+            text = "O round termina agora.",
+            action = "Pular",
+            onConfirm = onSkip,
+            onDismiss = { confirmSkip = "" },
+        )
     }
 
     if (confirmEnd) {
@@ -108,6 +144,28 @@ fun TimerScreen(
             dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text("Voltar") } },
         )
     }
+}
+
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    text: String,
+    action: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = { onDismiss(); onConfirm() }) { Text(action) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Voltar") } },
+    )
+}
+
+@Composable
+private fun ButtonRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable

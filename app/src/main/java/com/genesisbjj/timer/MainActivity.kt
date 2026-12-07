@@ -34,14 +34,22 @@ class MainActivity : ComponentActivity() {
                     val state = viewModel.state
                     val modifier = Modifier.safeDrawingPadding()
                     if (state == null) {
-                        SetupScreen(viewModel.config, viewModel::start, modifier)
+                        SetupScreen(
+                            initial = viewModel.config,
+                            workouts = viewModel.workouts,
+                            onSave = viewModel::saveWorkout,
+                            onDelete = viewModel::deleteWorkout,
+                            onStart = viewModel::start,
+                            modifier = modifier,
+                        )
                     } else {
                         TimerScreen(
                             state = state,
                             totalRounds = viewModel.config.rounds,
-                            warning = viewModel.config.warning,
+                            warningSeconds = viewModel.config.warningSeconds,
                             onTogglePause = viewModel::togglePause,
                             onRestart = viewModel::restart,
+                            onSkip = viewModel::skip,
                             onEnd = viewModel::end,
                             modifier = modifier,
                         )

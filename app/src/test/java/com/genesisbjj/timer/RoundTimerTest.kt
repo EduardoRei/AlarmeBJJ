@@ -46,8 +46,14 @@ class RoundTimerTest {
     }
 
     @Test fun warningCanBeDisabled() {
-        val quiet = config.copy(warning = false)
+        val quiet = config.copy(warningSeconds = 0)
         assertEquals(null, step(firstRound(quiet), 50_000, quiet).second)
+    }
+
+    @Test fun warnsAtConfiguredSeconds() {
+        val custom = config.copy(warningSeconds = 30)
+        assertEquals(null, step(firstRound(custom), 29_000, custom).second)
+        assertEquals(Signal.WARNING, step(firstRound(custom), 30_000, custom).second)
     }
 
     @Test fun restartKeepsRoundAndStops() {
@@ -55,6 +61,27 @@ class RoundTimerTest {
         val restarted = RoundTimer.restart(step(second, 20_000).first, config)
         assertEquals(TimerState(Phase.PREPARE, 2, 3_000, false), restarted)
         assertEquals(restarted, step(restarted, 5_000).first)
+    }
+
+    @Test fun skipEndsRoundThenRest() {
+        val (rest, s1) = RoundTimer.skip(firstRound(), config)
+        assertEquals(TimerState(Phase.REST, 1, 30_000, true), rest)
+        assertEquals(Signal.FIGHT_END, s1)
+        val (prepare, s2) = RoundTimer.skip(rest, config)
+        assertEquals(TimerState(Phase.PREPARE, 2, 3_000, true), prepare)
+        assertEquals(Signal.COUNT, s2)
+    }
+
+    @Test fun skipWhilePausedStaysPausedAndSilent() {
+        val (rest, signal) = RoundTimer.skip(firstRound().copy(running = false), config)
+        assertEquals(TimerState(Phase.REST, 1, 30_000, false), rest)
+        assertEquals(null, signal)
+    }
+
+    @Test fun skippingLastRoundFinishes() {
+        val (done, signal) = RoundTimer.skip(firstRound().copy(round = 2), config)
+        assertEquals(Phase.FINISHED, done.phase)
+        assertEquals(Signal.FINISHED, signal)
     }
 
     @Test fun zeroRestGoesStraightToNextRound() {

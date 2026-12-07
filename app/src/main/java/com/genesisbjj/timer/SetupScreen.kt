@@ -15,11 +15,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun SetupScreen(initial: Config, onStart: (Config) -> Unit, modifier: Modifier = Modifier) {
+fun SetupScreen(
+    initial: Config,
+    workouts: List<Workout?>,
+    onSave: (Int, Workout) -> Unit,
+    onDelete: (Int) -> Unit,
+    onStart: (Config) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var fightMin by rememberSaveable { mutableStateOf((initial.fightSeconds / 60).toString()) }
     var fightSec by rememberSaveable { mutableStateOf((initial.fightSeconds % 60).toString()) }
     var restMin by rememberSaveable { mutableStateOf((initial.restSeconds / 60).toString()) }
@@ -27,10 +35,66 @@ fun SetupScreen(initial: Config, onStart: (Config) -> Unit, modifier: Modifier =
     var rounds by rememberSaveable { mutableStateOf(initial.rounds.toString()) }
 
     fun seconds(min: String, sec: String) = (min.toIntOrNull() ?: 0) * 60 + (sec.toIntOrNull() ?: 0)
-    var warning by rememberSaveable { mutableStateOf(initial.warning) }
+    var warning by rememberSaveable { mutableStateOf(initial.warningSeconds > 0) }
+    var warningSec by rememberSaveable {
+        mutableStateOf((if (initial.warningSeconds > 0) initial.warningSeconds else 10).toString())
+    }
     val fight = seconds(fightMin, fightSec)
     val roundCount = rounds.toIntOrNull() ?: 0
-    val valid = fight > 0 && roundCount in 1..MAX_ROUNDS
+    val warningValue = warningSec.toIntOrNull() ?: 0
+    // O aviso precisa caber dentro do round, senao nunca tocaria.
+    val warningValid = !warning || warningValue in 1 until fight
+    val valid = fight > 0 && roundCount in 1..MAX_ROUNDS && warningValid
+    val current = Config(fight, seconds(restMin, restSec), roundCount, if (warning) warningValue else 0)
+
+    // Vaga selecionada (para alterar ou excluir) e dialogos abertos; -1 = nenhum.
+    var selected by rememberSaveable { mutableIntStateOf(-1) }
+    var saving by rememberSaveable { mutableIntStateOf(-1) }
+    var deleting by rememberSaveable { mutableIntStateOf(-1) }
+
+    fun fill(config: Config) {
+        fightMin = (config.fightSeconds / 60).toString()
+        fightSec = (config.fightSeconds % 60).toString()
+        restMin = (config.restSeconds / 60).toString()
+        restSec = (config.restSeconds % 60).toString()
+        rounds = config.rounds.toString()
+        warning = config.warningSeconds > 0
+        if (warning) warningSec = config.warningSeconds.toString()
+    }
+
+    val library: @Composable () -> Unit = {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.widthIn(max = 420.dp),
+        ) {
+            val saved = workouts.indices.filter { workouts[it] != null }
+            Text("Meus treinos (${saved.size} de $CUSTOM_SLOTS)")
+            saved.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { slot ->
+                        val workout = workouts[slot]!!
+                        WorkoutButton(workout.name, selected = selected == slot, Modifier.weight(1f)) {
+                            selected = slot
+                            fill(workout.config)
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            if (selected >= 0 && workouts[selected] != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(onClick = { saving = selected }, enabled = valid) { Text("Salvar alterações") }
+                    TextButton(onClick = { deleting = selected }) { Text("Excluir") }
+                }
+            }
+            val free = workouts.indexOfFirst { it == null }
+            if (free >= 0) {
+                WorkoutButton("+ Salvar treino atual", selected = false, Modifier.fillMaxWidth(), valid) {
+                    saving = free
+                }
+            }
+        }
+    }
 
     val header: @Composable () -> Unit = {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -57,11 +121,25 @@ fun SetupScreen(initial: Config, onStart: (Config) -> Unit, modifier: Modifier =
                 Modifier.fillMaxWidth().toggleable(warning, role = Role.Switch) { warning = it },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Aviso nos 10 segundos finais", Modifier.weight(1f))
+                Text("Avisar tempo final", Modifier.weight(1f))
                 Switch(checked = warning, onCheckedChange = null)
             }
+            if (warning) {
+                NumberField(
+                    warningSec,
+                    { warningSec = it },
+                    "Avisar quantos segundos antes do fim",
+                    Modifier.fillMaxWidth(),
+                )
+                if (!warningValid) {
+                    Text(
+                        "Use um valor maior que 0 e menor que o tempo do round.",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
             Button(
-                onClick = { onStart(Config(fight, seconds(restMin, restSec), roundCount, warning)) },
+                onClick = { onStart(current) },
                 enabled = valid,
                 modifier = Modifier.fillMaxWidth().height(64.dp),
             ) { Text("INICIAR", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
@@ -71,7 +149,14 @@ fun SetupScreen(initial: Config, onStart: (Config) -> Unit, modifier: Modifier =
     BoxWithConstraints(modifier.fillMaxSize().imePadding()) {
         if (maxWidth > maxHeight) {
             Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { header() }
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    header()
+                    library()
+                }
                 Box(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center,
@@ -84,9 +169,76 @@ fun SetupScreen(initial: Config, onStart: (Config) -> Unit, modifier: Modifier =
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 header()
+                library()
                 form()
             }
         }
+    }
+
+    if (saving >= 0) {
+        var name by rememberSaveable { mutableStateOf(workouts[saving]?.name.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { saving = -1 },
+            title = { Text("Salvar treino") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(current.summary)
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(MAX_NAME) },
+                        label = { Text("Nome do treino") },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSave(saving, Workout(name.trim(), current))
+                        selected = saving
+                        saving = -1
+                    },
+                    enabled = name.isNotBlank() && valid,
+                ) { Text("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { saving = -1 }) { Text("Voltar") } },
+        )
+    }
+
+    if (deleting >= 0) {
+        AlertDialog(
+            onDismissRequest = { deleting = -1 },
+            title = { Text("Excluir treino?") },
+            text = { Text(workouts[deleting]?.name.orEmpty()) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDelete(deleting)
+                    selected = -1
+                    deleting = -1
+                }) { Text("Excluir") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = -1 }) { Text("Voltar") } },
+        )
+    }
+}
+
+@Composable
+private fun WorkoutButton(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val sized = modifier.height(52.dp)
+    val padding = PaddingValues(horizontal = 8.dp)
+    val text: @Composable RowScope.() -> Unit = {
+        Text(label, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    if (selected) {
+        Button(onClick, sized, contentPadding = padding, content = text)
+    } else {
+        OutlinedButton(onClick, sized, enabled = enabled, contentPadding = padding, content = text)
     }
 }
 
