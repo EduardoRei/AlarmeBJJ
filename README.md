@@ -2,6 +2,8 @@
 
 Timer de rounds para a equipe Genesis BJJ (Android 7.0 ou superior, sem login).
 
+![Tela inicial do Genesis BJJ Timer](docs/tela-inicial.png)
+
 ## Recursos
 - Tempo de round e descanso em minutos e segundos; de 1 a 100 rounds.
 - Até 10 treinos personalizados salvos com nome.

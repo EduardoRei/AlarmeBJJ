@@ -2,6 +2,7 @@ package com.genesisbjj.timer
 
 const val MAX_ROUNDS = 100
 const val MAX_MINUTES = 999
+const val MAX_WARNING_SECONDS = 600
 
 data class Config(
     val fightSeconds: Int = 5 * 60,

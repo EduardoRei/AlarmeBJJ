@@ -1,6 +1,7 @@
 package com.genesisbjj.timer
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -14,7 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -115,6 +116,7 @@ fun SetupScreen(
                 rounds,
                 { rounds = it.toIntOrNull()?.coerceAtMost(MAX_ROUNDS)?.toString() ?: "" },
                 "Rounds (1 a $MAX_ROUNDS)",
+                1..MAX_ROUNDS,
                 Modifier.fillMaxWidth(),
             )
             Row(
@@ -129,6 +131,7 @@ fun SetupScreen(
                     warningSec,
                     { warningSec = it },
                     "Avisar quantos segundos antes do fim",
+                    1..MAX_WARNING_SECONDS,
                     Modifier.fillMaxWidth(),
                 )
                 if (!warningValid) {
@@ -188,6 +191,7 @@ fun SetupScreen(
                         onValueChange = { name = it.take(MAX_NAME) },
                         label = { Text("Nome do treino") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     )
                 }
             },
@@ -249,25 +253,50 @@ private fun TimeRow(min: String, onMin: (String) -> Unit, sec: String, onSec: (S
             min,
             { onMin(it.toIntOrNull()?.coerceAtMost(MAX_MINUTES)?.toString() ?: "") },
             "Minutos",
+            0..MAX_MINUTES,
             Modifier.weight(1f),
         )
         NumberField(
             sec,
             { onSec(it.toIntOrNull()?.coerceAtMost(59)?.toString() ?: "") },
             "Segundos",
+            0..59,
             Modifier.weight(1f),
         )
     }
 }
 
+/** Campo numerico: ao tocar, abre a roleta em vez do teclado. */
 @Composable
-private fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { text -> onChange(text.filter(Char::isDigit).take(4)) },
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = modifier,
-    )
+private fun NumberField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    range: IntRange,
+    modifier: Modifier,
+) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // Camada por cima do campo para o toque abrir a roleta.
+        Box(Modifier.matchParentSize().clickable(onClickLabel = label) { picking = true })
+    }
+    if (picking) {
+        NumberPickerDialog(
+            title = label,
+            initial = value.toIntOrNull() ?: range.first,
+            range = range,
+            onDismiss = { picking = false },
+        ) {
+            picking = false
+            onChange(it.toString())
+        }
+    }
 }
